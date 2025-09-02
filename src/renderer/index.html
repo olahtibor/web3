@@ -1,0 +1,95 @@
+
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LocalRAGChat</title>
+  <style>
+    :root{--bg:#0b0f19;--panel:#121826;--muted:#a0a8bd;--text:#e8ecf3;--accent:#7aa2ff;--ring:#273045;--input:#0d1320}
+    *{box-sizing:border-box} body{margin:0;background:#0b0f19;color:var(--text);font:16px/1.5 system-ui}
+    header{padding:12px 16px;background:#121826;border-bottom:1px solid #1d2536;display:flex;gap:8px;align-items:center}
+    .tag{font-size:12px;padding:2px 8px;border:1px solid var(--ring);border-radius:999px;color:var(--muted)}
+    .wrap{max-width:980px;margin:0 auto}
+    .chat{max-width:980px;margin:0 auto;padding:18px;display:flex;flex-direction:column;gap:12px;min-height:60vh}
+    .msg{padding:12px 14px;border:1px solid #1a2132;border-radius:14px;background:#0f172a}
+    .msg.user{background:#1f2937}
+    .muted{color:var(--muted);font-size:12px}
+    .row{max-width:980px;margin:0 auto;padding:14px;display:grid;grid-template-columns:1fr auto;gap:10px}
+    textarea{min-height:64px;resize:none;padding:12px 14px;background:var(--input);color:var(--text);border:1px solid #2a3550;border-radius:12px}
+    button{padding:0 16px;min-width:140px;border-radius:12px;border:1px solid #2a3550;background:#1b2540;color:#e6edff;font-weight:600;cursor:pointer}
+    button:disabled{opacity:.5}
+    .toprow{display:flex;gap:8px;align-items:center}
+    .progress{height:8px;background:#1e263a;border-radius:999px;overflow:hidden}
+    .bar{height:100%;width:0;background:#7aa2ff;transition:width .2s}
+  </style>
+</head>
+<body>
+<header>
+  <div class="wrap toprow">
+    <div>💻 LocalRAGChat</div>
+    <span class="tag" id="status">Első indítás: telepítés folyamatban…</span>
+    <div style="margin-left:auto;display:flex;gap:8px">
+      <button id="addpdf" disabled>PDF hozzáadása</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap" style="padding:16px">
+  <div id="installBox" style="display:block;background:#121826;border:1px solid #1d2536;border-radius:12px;padding:12px 16px">
+    <div class="muted" id="installLabel">Telepítés indul…</div>
+    <div class="progress" style="margin-top:8px"><div class="bar" id="pbar"></div></div>
+    <div class="muted" id="installNote" style="margin-top:6px">Letöltés a GitHub/HuggingFace-ről</div>
+  </div>
+</div>
+
+<main class="chat" id="chat"></main>
+
+<div class="row">
+  <textarea id="q" placeholder="Írj kérdést… (Enter = küldés, Shift+Enter = új sor)" disabled></textarea>
+  <button id="send" disabled>Küldés</button>
+</div>
+
+<script type="module">
+const chat = document.getElementById('chat');
+const qEl  = document.getElementById('q');
+const send = document.getElementById('send');
+const addpdf = document.getElementById('addpdf');
+const statusEl = document.getElementById('status');
+const pbar = document.getElementById('pbar');
+const installLabel = document.getElementById('installLabel');
+const installBox = document.getElementById('installBox');
+
+let msgs = [];
+function render(){ chat.innerHTML=''; msgs.forEach(m=>{ const d=document.createElement('div'); d.className='msg '+(m.role==='user'?'user':''); d.innerHTML=`<div class="muted">${m.role}</div><div>${m.text}</div>`; chat.appendChild(d); }); chat.scrollTop=chat.scrollHeight; }
+
+function enableUI(){ qEl.disabled=false; send.disabled=false; addpdf.disabled=false; installBox.style.display='none'; }
+
+window.api.onInstallProgress((ev)=>{
+  if(ev.stage==='server_lookup'){ installLabel.textContent = 'llama.cpp bináris keresése…'; }
+  if(ev.stage==='server_download_start'){ installLabel.textContent = 'llama.cpp letöltése…'; }
+  if(ev.stage==='server_download_progress'){
+    if(ev.total){ pbar.style.width = Math.min(100, Math.round(ev.received/ev.total*100)) + '%'; }
+  }
+  if(ev.stage==='server_unzip'){ installLabel.textContent = 'Kicsomagolás…'; }
+  if(ev.stage==='model_download_start'){ installLabel.textContent = 'Modell letöltése…'; pbar.style.width='0%'; }
+  if(ev.stage==='model_download_progress'){
+    if(ev.total){ pbar.style.width = Math.min(100, Math.round(ev.received/ev.total*100)) + '%'; }
+  }
+  if(ev.stage==='install_done'){ installLabel.textContent='Kész.'; pbar.style.width='100%'; }
+});
+
+window.api.onStatus((st)=>{
+  if(st.serverReady){ statusEl.textContent = 'Kész • modell betöltve'; enableUI(); }
+});
+
+async function importPdf(){ const file = await window.api.selectPdf(); if(!file) return; addpdf.disabled=true; statusEl.textContent='PDF feldolgozás…'; try{ const res = await window.api.importPdf(file); statusEl.textContent = `Hozzáadva ${res.added} szelet`; }catch(e){ alert('Hiba: '+e.message);} finally{ addpdf.disabled=false; } }
+async function ask(){ const t=qEl.value.trim(); if(!t) return; msgs.push({role:'user',text:t}); render(); qEl.value=''; send.disabled=true; try{ const res=await window.api.ask(t); msgs.push({role:'assistant',text:res.answer||'(nincs válasz)'}); render(); }catch(e){ alert('Hiba: '+e.message);} finally{ send.disabled=false; qEl.focus(); } }
+
+send.addEventListener('click', ask);
+qEl.addEventListener('keydown', e=>{ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); ask(); }});
+addpdf.addEventListener('click', importPdf);
+render();
+</script>
+</body>
+</html>
