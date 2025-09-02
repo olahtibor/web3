@@ -1,0 +1,32 @@
+name: build-linux
+
+on:
+  workflow_dispatch: {}        # manuális indítás gombbal
+  push:
+    tags: ['v*']               # ha címkét nyomsz (Release), automatikusan fut
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # (AppImage futtatáshoz hasznos a libfuse2, de buildhez nem kötelező)
+      - name: Install deps
+        run: npm ci
+
+      - name: Build AppImage + DEB
+        run: npx electron-builder --linux AppImage deb -p never
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: LocalRAGChat-linux
+          path: dist/**
