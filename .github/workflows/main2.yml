@@ -1,0 +1,38 @@
+name: build-linux
+
+on:
+  workflow_dispatch: {}
+  push:
+    tags: ['v*']
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: System deps for Linux build
+        run: sudo apt-get update && sudo apt-get install -y rpm
+
+      - name: Install deps
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          else
+            npm install --no-audit --no-fund
+          fi
+
+      - name: Build AppImage + DEB
+        run: npx electron-builder --linux AppImage deb -p never
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: LocalRAGChat-linux
+          path: dist/**
